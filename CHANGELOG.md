@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- The release zip carries the licences of the libraries built into the
+  program in `licenses/`: LibVNCServer with the notices of the code from
+  other projects in LibVNCClient, libjpeg-turbo, zlib, pugixml and
+  nlohmann/json, and those of the libraries vcpkg builds for them.
+- Each release carries the sources of the libraries vcpkg builds into the
+  program, as the GPL asks, in
+  `casement-vmware-<version>-third-party-sources.tar.gz`, with the vcpkg
+  ports and triplet that built them.
+
 ## 0.1.0 (2026-10-23)
 
 - `vmware://` connections to VM consoles on ESXi and vCenter Server through

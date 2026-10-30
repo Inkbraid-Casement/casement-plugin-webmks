@@ -48,10 +48,8 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure -L unit
       - name: Package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force dist/vmware | Out-Null
-          Copy-Item build/casement-vmware.exe, plugin.json, icon.png, LICENSE, README.md, CHANGELOG.md dist/vmware/
+        shell: bash
+        run: ci/package.sh build build/vcpkg_installed/x64-windows-static dist
       - uses: actions/upload-artifact@v4
         with:
           name: casement-vmware-windows-x64

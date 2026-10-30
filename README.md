@@ -40,11 +40,14 @@ unpack it so that you get
         plugin.json
         icon.png
         casement-vmware.exe
+        licenses\
 ```
 
 then restart Casement. The plugin's folder is `vmware` (its id), although
 the repository is called casement-plugin-webmks. Each release also carries
-the matching source code (the tag and GitHub's source archives).
+the matching source code: the tag and GitHub's source archives, and
+`casement-vmware-<version>-third-party-sources.tar.gz` with the sources of
+the libraries vcpkg builds into the program.
 
 ## Connections
 
@@ -283,6 +286,20 @@ Third-party code:
 | [govmomi](https://github.com/vmware/govmomi) | 0.56.0 | Apache-2.0 | tests only: `tools/fake-esxi` and vcsim, not part of the plugin |
 
 This software is based in part on the work of the Independent JPEG Group.
+
+LibVNCClient itself contains code from other projects: miniLZO (GPL, like
+LibVNCServer), D3DES (public domain), and TurboJPEG/OSS, the SHA-1 code of
+RFC 6234 and the ZYWRLE codec under BSD licences.
+
+The release zip's `licenses` folder holds the licence texts of the
+components built into the program, with the notices of the code in
+LibVNCClient in `libvncserver-parts.txt`, and of every library vcpkg builds
+for them; that includes libspng, which libjpeg-turbo 3.2 needs for its own
+tools but which isn't in the program. Each release also
+carries `casement-vmware-<version>-third-party-sources.tar.gz`: the sources
+of the libraries vcpkg built for the release, with the vcpkg ports and
+triplet that built them. With these and the release's source archive,
+anyone can rebuild the program, as the GPL asks.
 
 `docs/plugin-protocol.md` is a copy of the
 [Casement plugin protocol](https://github.com/Inkbraid-Casement/casement-plugin-protocol),

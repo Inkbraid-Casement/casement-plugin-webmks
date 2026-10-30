@@ -1,9 +1,13 @@
 name: Release
 
 # Pushing a tag like v0.1.0 builds and tests the plugin and publishes a
-# release with the zip. GitHub adds the tag's source archives to every
-# release, which keeps each binary next to its corresponding source, as the
-# GPL asks.
+# release with the zip and its complete corresponding source, as the GPL
+# asks. GitHub adds the tag's source archives to every release; the
+# libraries vcpkg builds for the exe (LibVNCServer, libjpeg-turbo and zlib,
+# and libspng, which libjpeg-turbo needs for its own tools) come from
+# elsewhere, so the release carries their sources as one more file,
+# together with the vcpkg ports and triplet that built them. The zip carries
+# the licences of the libraries in the exe.
 
 on:
   push:
@@ -15,7 +19,9 @@ permissions:
 env:
   # Keep in step with the builtin-baseline in vcpkg.json.
   VCPKG_COMMIT_ID: "11121428426dfd091ed52a01288b98d79da71671"
-  VCPKG_BINARY_SOURCES: "clear;files,C:\\vcpkg-binary-cache,readwrite"
+  # Built from source, not restored from a cache: the published third-party
+  # sources are then exactly the ones this build used.
+  VCPKG_BINARY_SOURCES: "clear"
 
 jobs:
   release:
@@ -28,12 +34,6 @@ jobs:
         run: |
           $version = (Select-String -Path CMakeLists.txt -Pattern 'project\([^)]*VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           if ("v$version" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != version $version" }
-      - name: Cache the vcpkg builds
-        uses: actions/cache@v4
-        with:
-          path: C:\vcpkg-binary-cache
-          key: vcpkg-x64-windows-static-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json', 'vcpkg-ports/**') }}
-          restore-keys: vcpkg-x64-windows-static-${{ env.VCPKG_COMMIT_ID }}-
       - name: Set up vcpkg
         uses: lukka/run-vcpkg@v11
         with:
@@ -42,19 +42,71 @@ jobs:
       - name: Configure
         shell: bash
         run: |
-          mkdir -p /c/vcpkg-binary-cache
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_TARGET_TRIPLET=x64-windows-static
+      - name: vcpkg logs
+        if: failure()
+        shell: bash
+        run: find /c/vcpkg/buildtrees -name "*.log" -exec sh -c 'echo "== $1"; tail -n 50 "$1"' _ {} \; || true
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure -L unit
       - name: Package
+        shell: bash
+        run: ci/package.sh build build/vcpkg_installed/x64-windows-static dist
+      - name: Zip
         shell: pwsh
+        run: Compress-Archive -Path dist/vmware -DestinationPath "casement-vmware-${{ github.ref_name }}-windows-x64.zip"
+      - name: Third-party sources
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Force dist/vmware | Out-Null
-          Copy-Item build/casement-vmware.exe, plugin.json, icon.png, LICENSE, README.md, CHANGELOG.md dist/vmware/
-          Compress-Archive -Path dist/vmware -DestinationPath "casement-vmware-${{ github.ref_name }}-windows-x64.zip"
+          root=$(cygpath -m "$VCPKG_ROOT")
+          libs=build/vcpkg_installed/x64-windows-static
+          name="casement-vmware-$GITHUB_REF_NAME-third-party-sources"
+          mkdir -p "$name/vcpkg/ports" "$name/vcpkg/triplets"
+          # Each library vcpkg built records in its SBOM where its source
+          # came from (git+https://github.com/ORG/REPO@REF, which vcpkg
+          # downloads as ORG-REPO-REF.tar.gz) and the vcpkg port tree that
+          # built it. The overlay port has no tree there; it comes from
+          # vcpkg-ports/.
+          for spdx in "$libs"/share/*/vcpkg.spdx.json; do
+            port=$(basename "$(dirname "$spdx")")
+            tree=
+            sources=0
+            for loc in $(grep -o '"downloadLocation": *"git+https://github.com/[^"]*"' "$spdx" |
+                         sed -e 's#.*"git+https://github.com/##' -e 's#"$##'); do
+              repo=${loc%@*}
+              ref=${loc##*@}
+              if [ "${repo,,}" = microsoft/vcpkg ]; then
+                tree=$ref
+                continue
+              fi
+              cp "$root/downloads/${repo%%/*}-${repo#*/}-${ref//\//_-}.tar.gz" "$name/"
+              sources=$((sources + 1))
+            done
+            if [ "$sources" -eq 0 ]; then
+              echo "no GitHub source recorded for the vcpkg port $port" >&2
+              exit 1
+            fi
+            if [ -n "$tree" ]; then
+              git -C "$root" archive --prefix="$port/" "$tree" | tar -x -C "$name/vcpkg/ports"
+            else
+              cp -r "vcpkg-ports/$port" "$name/vcpkg/ports/"
+            fi
+          done
+          cp "$root/triplets/x64-windows-static.cmake" "$name/vcpkg/triplets/"
+          {
+            echo "The sources of the libraries vcpkg built for casement-vmware.exe"
+            echo "$GITHUB_REF_NAME, as vcpkg $VCPKG_COMMIT_ID"
+            echo "(https://github.com/microsoft/vcpkg) downloaded them, and the vcpkg ports"
+            echo "(build scripts and patches) and triplet that built them: \"vcpkg install"
+            echo "--triplet x64-windows-static\" in the plugin's source folder, with"
+            echo "vcpkg.json and vcpkg-ports from there."
+          } > "$name/README.txt"
+          tar -czf "$name.tar.gz" "$name"
       - uses: softprops/action-gh-release@v2
         with:
-          files: casement-vmware-${{ github.ref_name }}-windows-x64.zip
+          files: |
+            casement-vmware-${{ github.ref_name }}-windows-x64.zip
+            casement-vmware-${{ github.ref_name }}-third-party-sources.tar.gz
           generate_release_notes: true
