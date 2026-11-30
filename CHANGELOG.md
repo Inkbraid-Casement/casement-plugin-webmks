@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-11-29)
 
 - The release zip carries the licences of the libraries built into the
   program in `licenses/`: LibVNCServer with the notices of the code from
